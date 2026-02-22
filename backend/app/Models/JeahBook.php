@@ -12,20 +12,22 @@ class JeahBook extends Model
     protected $table = 'jeah_books';
 
     protected $fillable = [
-        'cate_id',
-        'books_name',
+        'cate_id',       // Language ID (Legacy name)
+        'category_id',   // New Category ID
+        'books_name',    // Title
+        'description',   // New field
         'cover_img',
         'status',
     ];
 
-    protected $casts = [
-        'cate_id' => 'integer',
-        'status' => 'integer',
-    ];
+    public function language()
+    {
+        return $this->belongsTo(JeahCategory::class, 'cate_id');
+    }
 
     public function category()
     {
-        return $this->belongsTo(JeahCategory::class, 'cate_id');
+        return $this->belongsTo(Category::class, 'category_id');
     }
 
     public function chapters()

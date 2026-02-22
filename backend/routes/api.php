@@ -34,6 +34,53 @@ Route::apiResource('jeah-books', JeahBookApiController::class);
 // Jeah Chapters API
 Route::apiResource('jeah-chapters', JeahChapterApiController::class);
 
+// NEW MODULES
+Route::get('products', [App\Http\Controllers\API\ProductApiController::class, 'index']);
+
+Route::middleware('auth:api')->group(function () {
+    // Favorites
+    Route::get('favorites', [App\Http\Controllers\API\FavoriteApiController::class, 'index']);
+    Route::post('favorites/toggle', [App\Http\Controllers\API\FavoriteApiController::class, 'toggle']);
+
+    // Orders
+    Route::get('orders', [App\Http\Controllers\API\OrderApiController::class, 'index']);
+    Route::post('orders', [App\Http\Controllers\API\OrderApiController::class, 'store']);
+
+    // Cart
+    Route::get('cart', [App\Http\Controllers\API\CartItemController::class, 'index']);
+    Route::post('cart', [App\Http\Controllers\API\CartItemController::class, 'store']);
+    Route::delete('cart/{id}', [App\Http\Controllers\API\CartItemController::class, 'destroy']);
+    Route::delete('cart', [App\Http\Controllers\API\CartItemController::class, 'clear']);
+
+    // Admin Specific
+    Route::middleware('is_admin')->prefix('admin')->group(function () {
+        Route::get('dashboard', [App\Http\Controllers\API\Admin\DashboardController::class, 'index']);
+        Route::get('categories-with-books', [App\Http\Controllers\API\Admin\DashboardController::class, 'categoriesWithBooks']);
+        
+        // Modules CRUD
+        Route::apiResource('categories', App\Http\Controllers\API\Admin\WorshipCategoryApiController::class);
+    });
+
+    // Vendor Specific
+    Route::middleware('is_vendor')->group(function () {
+        Route::get('vendor/products', [App\Http\Controllers\API\ProductApiController::class, 'vendorProducts']);
+        Route::post('vendor/products', [App\Http\Controllers\API\ProductApiController::class, 'store']);
+        Route::put('vendor/products/{id}', [App\Http\Controllers\API\ProductApiController::class, 'update']);
+        Route::delete('vendor/products/{id}', [App\Http\Controllers\API\ProductApiController::class, 'destroy']);
+        Route::get('vendor/orders', [App\Http\Controllers\API\OrderApiController::class, 'vendorOrders']);
+    });
+
+    // Subscriptions
+    Route::post('subscriptions/subscribe', [App\Http\Controllers\API\SubscriptionApiController::class, 'subscribe']);
+    Route::get('subscriptions/status', [App\Http\Controllers\API\SubscriptionApiController::class, 'status']);
+});
+
+// Admin Specifically for Products
+Route::prefix('admin')->middleware(['auth:api', 'is_admin'])->group(function () {
+    Route::get('products', [App\Http\Controllers\API\ProductApiController::class, 'adminProducts']);
+    Route::patch('products/{id}/status', [App\Http\Controllers\API\ProductApiController::class, 'updateStatus']);
+});
+
 // Social Login
 Route::get('social/{provider}/redirect', [AuthController::class, 'socialRedirect']);
 Route::get('social/{provider}/callback', [AuthController::class, 'socialCallback']);
