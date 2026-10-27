@@ -12,7 +12,11 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // DPDP Act 2023 retention windows (see config/member.php).
+        $schedule->command('members:prune --force')
+            ->dailyAt('03:15')
+            ->withoutOverlapping()
+            ->onOneServer();
     }
 
     /**

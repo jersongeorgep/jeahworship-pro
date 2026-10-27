@@ -4,15 +4,17 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Web Routes
+| Admin SPA routes
 |--------------------------------------------------------------------------
 |
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "web" middleware group. Make something great!
+| Serves the Vue 3 admin panel. The SPA handles its own client side
+| routing under /admin/*, so every path falls through to the shell view.
 |
 */
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::view('/', 'welcome')->name('home');
+
+Route::view('/admin', 'admin.spa')->name('admin.spa');
+Route::view('/admin/{any}', 'admin.spa')
+    ->where('any', '.*')
+    ->name('admin.spa.catchall');

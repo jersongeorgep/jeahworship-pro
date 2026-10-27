@@ -15,6 +15,29 @@ class OrderItem extends Model
         'vendor_id',
         'quantity',
         'price',
+        'product_variation_id',
+        'product_name',
+        'variation_name',
+        'image',
+        'unit_price',
+        'line_total',
+        'discount_amount',
+        'buyer_fee_amount',
+        'seller_fee_amount',
+        'tax_amount',
+        'seller_payout_amount',
+    ];
+
+    protected $casts = [
+        'price' => 'decimal:2',
+        'unit_price' => 'decimal:2',
+        'line_total' => 'decimal:2',
+        'discount_amount' => 'decimal:2',
+        'buyer_fee_amount' => 'decimal:2',
+        'seller_fee_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'seller_payout_amount' => 'decimal:2',
+        'quantity' => 'integer',
     ];
 
     public function order()
@@ -25,6 +48,11 @@ class OrderItem extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function variation()
+    {
+        return $this->belongsTo(ProductVariation::class, 'product_variation_id');
     }
 
     public function vendor()
