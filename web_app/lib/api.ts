@@ -32,11 +32,13 @@ export async function apiFetch<T>(path: string, options: RequestInit & { auth?: 
   const { auth = true, headers, ...rest } = options;
   const token = auth ? getToken() : null;
 
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
+
   const response = await fetch(`${API_BASE}${path}`, {
     ...rest,
     headers: {
       Accept: 'application/json',
-      ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(rest.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
@@ -105,6 +107,7 @@ export type MarketplaceProduct = {
   marketplace_category?: { id: number; name: string; slug: string } | null;
   is_official?: boolean;
   seller?: { id: number; name: string; is_official?: boolean } | null;
+  media?: { id: number; url: string; is_primary?: boolean; position?: number }[];
   variations?: {
     id: number;
     name: string;
@@ -174,12 +177,32 @@ export type OrderAddress = {
 export type PaymentIntent = {
   driver?: string;
   gateway?: string;
+  status?: string;
   reference?: string | null;
+  gateway_order_id?: string | null;
+  gateway_payment_id?: string | null;
   amount?: number;
+  amount_paise?: number;
   currency?: string;
+  upi_id?: string | null;
+  upi_payee_name?: string | null;
+  upi_uri?: string | null;
   client_secret?: string | null;
   key?: string | null;
+  key_id?: string | null;
+  hosted_checkout_url?: string | null;
   payload?: unknown;
+};
+
+export type PaymentGatewayConfig = {
+  driver: 'upi' | 'fake' | 'razorpay';
+  configured: boolean;
+  currency: string;
+  upi_id?: string | null;
+  upi_payee_name?: string | null;
+  upi_configured?: boolean;
+  razorpay_key_id: string | null;
+  is_live: boolean;
 };
 
 export type MarketplaceOrder = {
@@ -252,6 +275,33 @@ export type AuthUser = {
   mobile?: string | null;
 };
 
+export type SellerProfile = {
+  id: number;
+  user_id: number;
+  display_name: string | null;
+  business_name: string | null;
+  bio: string | null;
+  phone: string | null;
+  upi_id?: string | null;
+  gst_number?: string | null;
+  pan_number?: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  rejection_reason: string | null;
+  total_listings: number;
+  total_sold: number;
+  rating_average: number;
+  approved_at: string | null;
+  created_at: string | null;
+};
+
+export type SellerStatusResponse = {
+  seller: SellerProfile | null;
+  has_applied: boolean;
+  can_sell: boolean;
+  status: 'none' | 'pending' | 'approved' | 'rejected' | 'suspended';
+  message?: string;
+};
+
 export const api = {
   login: (login: string, password: string) =>
     apiFetch<{ token: string; user: AuthUser; role?: string }>('/auth/login', {
@@ -301,17 +351,41 @@ export const api = {
       body: JSON.stringify(payload),
     })).address,
 
+  paymentConfig: () =>
+    apiFetch<PaymentGatewayConfig>('/payments/config', { auth: false }),
+
   createCheckout: (payload: Record<string, unknown>) =>
     apiFetch<{ checkout: Checkout; payment: PaymentIntent; totals: PriceTotals }>('/v1/marketplace/checkouts', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
-  payCheckout: async (id: number, method: string) =>
-    (await apiFetch<{ checkout: Checkout }>(`/v1/marketplace/checkouts/${id}/pay`, {
-      method: 'POST',
-      body: JSON.stringify({ method }),
-    })).checkout,
+  payCheckout: async (
+    id: number,
+    payload:
+      | string
+      | {
+          method?: string;
+          utr?: string;
+          razorpay_payment_id?: string;
+          razorpay_order_id?: string;
+          razorpay_signature?: string;
+        }
+  ) =>
+    (
+      await apiFetch<{ checkout: Checkout }>(`/v1/marketplace/checkouts/${id}/pay`, {
+        method: 'POST',
+        body: JSON.stringify(typeof payload === 'string' ? { method: payload } : payload),
+      })
+    ).checkout,
+
+  cancelCheckout: async (id: number, reason?: string) =>
+    (
+      await apiFetch<{ checkout: Checkout }>(`/v1/marketplace/checkouts/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      })
+    ).checkout,
 
   orders: (params: Record<string, string | number | undefined> = {}) =>
     apiFetch<Paginated<MarketplaceOrder>>(`/v1/marketplace/orders${query(params)}`),
@@ -324,6 +398,37 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     })).order,
+
+  sellerProfile: () =>
+    apiFetch<SellerStatusResponse>('/v1/marketplace/seller/profile'),
+
+  applySeller: (payload: {
+    display_name: string;
+    business_name?: string;
+    bio?: string;
+    phone?: string;
+    upi_id?: string;
+  }) =>
+    apiFetch<SellerStatusResponse>('/v1/marketplace/seller/apply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  sellerProducts: (params: Record<string, string | number | undefined> = {}) =>
+    apiFetch<Paginated<MarketplaceProduct>>(`/v1/marketplace/seller/products${query(params)}`),
+
+  createSellerProduct: async (formData: FormData) =>
+    (
+      await apiFetch<{ product: MarketplaceProduct }>('/v1/marketplace/seller/products', {
+        method: 'POST',
+        body: formData,
+      })
+    ).product,
+
+  deleteSellerProduct: (id: number) =>
+    apiFetch<{ message: string }>(`/v1/marketplace/seller/products/${id}`, {
+      method: 'DELETE',
+    }),
 
   returnOrder: async (id: number, reason: string) =>
     (await apiFetch<{ order: MarketplaceOrder }>(`/v1/marketplace/orders/${id}/return`, {

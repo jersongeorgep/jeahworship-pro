@@ -13,6 +13,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Marketplace\Data\PriceQuote;
+use App\Services\Payment\PaymentConfig;
 use App\Services\Payment\PaymentException;
 use App\Services\Payment\PaymentGatewayManager;
 use App\Services\Payment\PaymentResult;
@@ -135,17 +136,36 @@ class CheckoutService
             ->first();
 
         $gatewayOrderId = (string) ($transaction?->gateway_order_id ?? '');
+        $gatewayName = (string) ($transaction?->gateway ?: PaymentConfig::driver());
+        $method = (string) ($payload['method'] ?? $checkout->payment_method ?? 'online');
 
-        try {
-            $result = $this->payments->driver()->capture(
-                $gatewayOrderId,
-                (float) $checkout->total_amount,
-                $payload + ['amount' => (float) $checkout->total_amount, 'currency' => (string) config('marketplace.currency', 'INR')],
+        if ($method === 'cod' || $gatewayName === 'cod') {
+            $result = new PaymentResult(
+                status: 'captured',
+                gateway: 'cod',
+                amount: (float) $checkout->total_amount,
+                currency: PaymentConfig::currency(),
+                gatewayOrderId: $gatewayOrderId ?: 'cod_'.$checkout->reference,
+                gatewayPaymentId: 'cod_'.Str::random(12),
+                method: 'cod',
+                payload: ['payment_mode' => 'cash_on_delivery'],
             );
-        } catch (PaymentException $e) {
-            $this->markPaymentFailed($checkout, $transaction, $e->getMessage());
+        } else {
+            try {
+                $result = $this->payments->driver($gatewayName)->capture(
+                    $gatewayOrderId,
+                    (float) $checkout->total_amount,
+                    $payload + [
+                        'amount' => (float) $checkout->total_amount,
+                        'currency' => PaymentConfig::currency(),
+                        'gateway_order_id' => $gatewayOrderId,
+                    ],
+                );
+            } catch (PaymentException $e) {
+                $this->markPaymentFailed($checkout, $transaction, $e->getMessage());
 
-            throw MarketplaceException::make('The payment could not be completed.', ['reason' => $e->getMessage()]);
+                throw MarketplaceException::make('The payment could not be completed.', ['reason' => $e->getMessage()]);
+            }
         }
 
         if (! $result->isSuccessful()) {
@@ -398,22 +418,46 @@ class CheckoutService
      */
     private function createPaymentIntent(Checkout $checkout, User $buyer, PriceQuote $quote): PaymentResult
     {
+        $isCod = ($checkout->payment_method === 'cod');
+        $gatewayName = $isCod ? 'cod' : PaymentConfig::driver();
+
         $transaction = PaymentTransaction::create([
             'checkout_id' => $checkout->getKey(),
             'user_id' => $buyer->getKey(),
-            'gateway' => (string) config('marketplace.payment.driver', 'fake'),
+            'gateway' => $gatewayName,
             'method' => $checkout->payment_method ?: 'online',
             'amount' => $quote->total,
             'currency' => $quote->currency,
             'status' => 'created',
         ]);
 
+        if ($isCod) {
+            $result = new PaymentResult(
+                status: 'created',
+                gateway: 'cod',
+                amount: (float) $quote->total,
+                currency: $quote->currency,
+                gatewayOrderId: 'cod_'.$checkout->reference,
+                method: 'cod',
+                payload: ['reference' => $checkout->reference, 'cod' => true],
+            );
+
+            $transaction->update([
+                'gateway_order_id' => $result->gatewayOrderId,
+                'payload' => $result->payload,
+                'method' => 'cod',
+            ]);
+
+            return $result;
+        }
+
         try {
-            $result = $this->payments->driver()->createOrder(
+            $result = $this->payments->driver($gatewayName)->createOrder(
                 (float) $quote->total,
                 $quote->currency,
                 $checkout->reference,
                 [
+                    'type' => 'marketplace_checkout',
                     'checkout_id' => $checkout->getKey(),
                     'buyer_id' => $buyer->getKey(),
                     'method' => $checkout->payment_method,

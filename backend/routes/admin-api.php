@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\Api\AuthController;
 use App\Http\Controllers\Admin\Api\CategoryController;
 use App\Http\Controllers\Admin\Api\DashboardController;
 use App\Http\Controllers\Admin\Api\DataRequestController;
+use App\Http\Controllers\Admin\Api\DonationController;
 use App\Http\Controllers\Admin\Api\LanguageController;
 use App\Http\Controllers\Admin\Api\Marketplace\FeeRuleController as MarketplaceFeeRuleController;
 use App\Http\Controllers\Admin\Api\Marketplace\OrderController as MarketplaceOrderController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Admin\Api\Marketplace\SellerController as MarketplaceSe
 use App\Http\Controllers\Admin\Api\Marketplace\WithdrawalController as MarketplaceWithdrawalController;
 use App\Http\Controllers\Admin\Api\MemberController;
 use App\Http\Controllers\Admin\Api\NotificationController;
+use App\Http\Controllers\Admin\Api\PaymentSettingsController;
 use App\Http\Controllers\Admin\Api\PermissionController;
 use App\Http\Controllers\Admin\Api\RoleController;
 use App\Http\Controllers\Admin\Api\SongController;
@@ -171,6 +173,8 @@ Route::prefix('admin/v1')->group(function () {
         Route::get('notifications', [NotificationController::class, 'index'])->middleware('permission:notifications.view');
         Route::get('notifications/{id}', [NotificationController::class, 'show'])->middleware('permission:notifications.view');
         Route::get('notifications/{id}/preview', [NotificationController::class, 'preview'])->middleware('permission:notifications.view');
+        Route::get('notifications/{id}/comments', [NotificationController::class, 'comments'])->middleware('permission:notifications.view');
+        Route::delete('notifications/{id}/comments/{commentId}', [NotificationController::class, 'destroyComment'])->middleware('permission:notifications.update');
         Route::post('notifications', [NotificationController::class, 'store'])->middleware('permission:notifications.create');
         Route::put('notifications/{id}', [NotificationController::class, 'update'])->middleware('permission:notifications.update');
         Route::delete('notifications/{id}', [NotificationController::class, 'destroy'])->middleware('permission:notifications.delete');
@@ -179,6 +183,21 @@ Route::prefix('admin/v1')->group(function () {
         Route::get('notification-templates', [NotificationController::class, 'templates'])->middleware('permission:notifications.view');
         Route::post('notification-templates', [NotificationController::class, 'storeTemplate'])->middleware('permission:notifications.create');
         Route::put('notification-templates/{id}', [NotificationController::class, 'updateTemplate'])->middleware('permission:notifications.create');
+
+        /*
+        | Donations
+        */
+        Route::get('donations', [DonationController::class, 'index'])->middleware('permission:dashboard.view');
+        Route::get('donations/export', [DonationController::class, 'export'])->middleware('permission:dashboard.view');
+        Route::get('donations/{id}', [DonationController::class, 'show'])->middleware('permission:dashboard.view');
+        Route::patch('donations/{id}/status', [DonationController::class, 'updateStatus'])->middleware('permission:dashboard.view');
+
+        /*
+        | Payment Gateway Settings
+        */
+        Route::get('payment-settings', [PaymentSettingsController::class, 'show'])->middleware('permission:dashboard.view');
+        Route::put('payment-settings', [PaymentSettingsController::class, 'update'])->middleware('permission:dashboard.view');
+        Route::post('payment-settings/test', [PaymentSettingsController::class, 'test'])->middleware('permission:dashboard.view');
 
         /*
         | Product Marketplace: catalogue moderation

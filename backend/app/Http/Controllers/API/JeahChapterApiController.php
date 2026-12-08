@@ -13,20 +13,50 @@ class JeahChapterApiController extends Controller
      */
     public function index(Request $request)
     {
-        $query = JeahChapter::with('book');
+        $compact = $request->boolean('compact');
+
+        $query = $compact
+            ? JeahChapter::select('id', 'book_id', 'chapter_number', 'chapter_title', 'status', 'orders', 'created_at')
+                ->with('book:id,books_name')
+            : JeahChapter::with('book');
 
         // Filter by book if provided
-        if ($request->has('book_id')) {
+        if ($request->filled('book_id')) {
             $query->where('book_id', $request->book_id);
         }
 
         // Filter by status if provided
-        if ($request->has('status')) {
+        if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        // Order by orders field or chapter_number
-        $query->orderBy('orders', 'asc')->orderBy('chapter_number', 'asc');
+        // Exact jump by song number
+        if ($request->filled('chapter_number')) {
+            $query->where('chapter_number', (int) $request->chapter_number);
+        }
+
+        // Search by title or song number
+        if ($request->filled('search')) {
+            $term = trim((string) $request->search);
+            $query->where(function ($q) use ($term) {
+                $q->where('chapter_title', 'like', "%{$term}%");
+                if (ctype_digit($term)) {
+                    $q->orWhere('chapter_number', (int) $term);
+                }
+            });
+        }
+
+        // Order by newest or default book order
+        if ($request->boolean('latest')) {
+            $query->orderByDesc('id');
+        } else {
+            $query->orderBy('orders', 'asc')->orderBy('chapter_number', 'asc');
+        }
+
+        if ($request->filled('limit')) {
+            $limit = max(1, min(50, (int) $request->limit));
+            $query->limit($limit);
+        }
 
         $chapters = $query->get();
         return response()->json($chapters);

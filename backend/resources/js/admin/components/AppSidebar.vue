@@ -19,6 +19,7 @@ const sections = [
         label: 'Overview',
         items: [
             { name: 'dashboard', label: 'Dashboard', icon: 'pi pi-chart-bar', permission: 'dashboard.view' },
+            { name: 'donations', label: 'Donations', icon: 'pi pi-heart', permission: 'dashboard.view' },
         ],
     },
     {

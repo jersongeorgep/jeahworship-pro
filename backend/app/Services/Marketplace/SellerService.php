@@ -20,6 +20,16 @@ class SellerService
     public function __construct(private readonly MarketplaceNotificationService $notifications) {}
 
     /**
+     * Find an existing seller profile without auto-creating a blank pending row.
+     */
+    public function findProfile(User $user): ?SellerProfile
+    {
+        return SellerProfile::query()
+            ->where('user_id', $user->getKey())
+            ->first();
+    }
+
+    /**
      * The seller profile of a user, created empty when it does not exist yet.
      */
     public function profile(User $user): SellerProfile

@@ -127,6 +127,12 @@ const routes = [
                 meta: { title: 'View Notification', permission: 'notifications.view' },
             },
             {
+                path: 'donations',
+                name: 'donations',
+                component: () => import('../pages/donations/DonationsIndex.vue'),
+                meta: { title: 'Donations', permission: 'dashboard.view', icon: 'pi pi-heart' },
+            },
+            {
                 path: 'marketplace/products',
                 name: 'marketplace-products',
                 component: () => import('../pages/marketplace/MarketplaceProducts.vue'),

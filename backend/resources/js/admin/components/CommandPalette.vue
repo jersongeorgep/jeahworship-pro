@@ -21,6 +21,7 @@ const inputRef = ref(null);
 const allItems = computed(() => {
     const navItems = [
         { id: 'dashboard', label: 'Dashboard', group: 'Navigate', icon: 'pi pi-chart-bar', to: { name: 'dashboard' }, permission: 'dashboard.view', keywords: 'home overview stats analytics' },
+        { id: 'donations', label: 'Donations & receipts', group: 'Navigate', icon: 'pi pi-heart', to: { name: 'donations' }, permission: 'dashboard.view', keywords: 'giving offerings tithe receipts finance' },
         { id: 'songs', label: 'Songs library', group: 'Content', icon: 'pi pi-volume-up', to: { name: 'songs' }, permission: 'songs.view', keywords: 'hymns lyrics music' },
         { id: 'song-create', label: 'Add new song', group: 'Quick actions', icon: 'pi pi-plus-circle', to: { name: 'song-create' }, permission: 'songs.create', keywords: 'create hymn lyric' },
         { id: 'songbooks', label: 'Songbooks', group: 'Content', icon: 'pi pi-book', to: { name: 'songbooks' }, permission: 'books.view', keywords: 'books volumes' },

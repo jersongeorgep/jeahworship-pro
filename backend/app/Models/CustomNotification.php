@@ -58,6 +58,11 @@ class CustomNotification extends Model
         return $this->hasMany(NotificationLog::class);
     }
 
+    public function comments()
+    {
+        return $this->hasMany(NotificationComment::class);
+    }
+
     public function isDeath(): bool
     {
         return $this->type === 'death';

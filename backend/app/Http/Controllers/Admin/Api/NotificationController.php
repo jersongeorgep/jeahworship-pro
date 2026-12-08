@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\CustomNotification;
+use App\Models\NotificationComment;
 use App\Models\NotificationTemplate;
 use App\Models\User;
 use App\Services\NotificationService;
@@ -72,8 +73,46 @@ class NotificationController extends Controller
 
     public function show(string $id)
     {
-        $notification = CustomNotification::with(['creator', 'logs', 'template'])->findOrFail($id);
+        $notification = CustomNotification::with([
+            'creator',
+            'logs',
+            'template',
+            'comments' => fn ($query) => $query->with('user:id,name,email')->latest(),
+        ])->findOrFail($id);
+
         return response()->json($notification);
+    }
+
+    public function comments(string $id)
+    {
+        $notification = CustomNotification::findOrFail($id);
+
+        $comments = $notification->comments()
+            ->with('user:id,name,email')
+            ->latest()
+            ->get()
+            ->map(fn (NotificationComment $entry) => [
+                'id' => $entry->id,
+                'comment' => $entry->comment,
+                'user_id' => $entry->user_id,
+                'user' => $entry->user ? [
+                    'id' => $entry->user->id,
+                    'name' => $entry->user->name,
+                    'email' => $entry->user->email,
+                ] : null,
+                'created_at' => $entry->created_at?->toIso8601String(),
+            ]);
+
+        return response()->json(['data' => $comments]);
+    }
+
+    public function destroyComment(string $id, string $commentId)
+    {
+        $entry = NotificationComment::where('custom_notification_id', $id)
+            ->findOrFail($commentId);
+        $entry->delete();
+
+        return response()->json(['message' => 'Comment deleted.']);
     }
 
     public function preview(string $id)

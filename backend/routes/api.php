@@ -238,9 +238,23 @@ Route::prefix('v1/marketplace')->group(function () {
 Route::middleware('auth:sanctum,api')->group(function () {
     Route::apiResource('notifications', App\Http\Controllers\API\NotificationController::class);
     Route::post('notifications/{id}/send', [App\Http\Controllers\API\NotificationController::class, 'sendNow']);
+    Route::get('notifications/{id}/comments', [App\Http\Controllers\API\NotificationController::class, 'comments']);
+    Route::post('notifications/{id}/comments', [App\Http\Controllers\API\NotificationController::class, 'storeComment']);
+    Route::delete('notifications/{id}/comments/{commentId}', [App\Http\Controllers\API\NotificationController::class, 'destroyComment']);
     Route::post('notifications/device/register', [App\Http\Controllers\API\NotificationController::class, 'registerDevice']);
     Route::get('notification-templates', [App\Http\Controllers\API\NotificationController::class, 'templates']);
+
+    // Donations & Receipts
+    Route::get('donations', [App\Http\Controllers\API\DonationController::class, 'index']);
+    Route::post('donations', [App\Http\Controllers\API\DonationController::class, 'store']);
+    Route::post('donations/initiate', [App\Http\Controllers\API\DonationController::class, 'initiate']);
+    Route::post('donations/{id}/verify', [App\Http\Controllers\API\DonationController::class, 'verify']);
+    Route::get('donations/{id}', [App\Http\Controllers\API\DonationController::class, 'show']);
 });
+
+// Public Payment Gateway config & Razorpay Webhook
+Route::get('payments/config', [App\Http\Controllers\API\PaymentGatewayController::class, 'config']);
+Route::post('webhooks/razorpay', [App\Http\Controllers\API\PaymentGatewayController::class, 'razorpayWebhook']);
 
 // Admin Notification Routes
 Route::prefix('admin')->middleware(['auth:api'])->group(function () {

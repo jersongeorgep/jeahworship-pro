@@ -56,6 +56,10 @@ export default function SiteHeader() {
               <IconStore size={15} />
               <span>Shop</span>
             </Link>
+            <Link href="/sell" className={isActive('/sell') ? 'active' : ''}>
+              <IconStore size={15} />
+              <span>Sell</span>
+            </Link>
             <Link href="/orders" className={isActive('/orders') ? 'active' : ''}>
               <IconPackage size={15} />
               <span>Orders</span>

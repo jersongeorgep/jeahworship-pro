@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
 use App\Models\CustomNotification;
+use App\Models\NotificationComment;
 use App\Models\UserDevice;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
@@ -146,5 +147,69 @@ class NotificationController extends Controller
     {
         $templates = \App\Models\NotificationTemplate::where('is_active', true)->get();
         return response()->json($templates);
+    }
+
+    public function comments(string $id)
+    {
+        $notification = CustomNotification::findOrFail($id);
+
+        $comments = $notification->comments()
+            ->with('user:id,name')
+            ->latest()
+            ->take(100)
+            ->get()
+            ->map(fn (NotificationComment $entry) => [
+                'id' => $entry->id,
+                'comment' => $entry->comment,
+                'user_id' => $entry->user_id,
+                'user_name' => $entry->user?->name ?? 'Member',
+                'created_at' => $entry->created_at?->toIso8601String(),
+            ]);
+
+        return response()->json(['data' => $comments]);
+    }
+
+    public function storeComment(Request $request, string $id)
+    {
+        $notification = CustomNotification::findOrFail($id);
+
+        $validated = $request->validate([
+            'comment' => 'required|string|max:1000',
+        ]);
+
+        $userId = auth('api')->id() ?? $request->user()?->id ?? auth()->id();
+
+        $entry = $notification->comments()->create([
+            'user_id' => $userId,
+            'comment' => trim($validated['comment']),
+        ]);
+
+        $entry->load('user:id,name');
+
+        return response()->json([
+            'data' => [
+                'id' => $entry->id,
+                'comment' => $entry->comment,
+                'user_id' => $entry->user_id,
+                'user_name' => $entry->user?->name ?? 'Member',
+                'created_at' => $entry->created_at?->toIso8601String(),
+            ],
+        ], 201);
+    }
+
+    public function destroyComment(Request $request, string $id, string $commentId)
+    {
+        $entry = NotificationComment::where('custom_notification_id', $id)
+            ->findOrFail($commentId);
+
+        $userId = auth('api')->id() ?? $request->user()?->id ?? auth()->id();
+
+        if ((int) $entry->user_id !== (int) $userId) {
+            return response()->json(['message' => 'You can only delete your own comments.'], 403);
+        }
+
+        $entry->delete();
+
+        return response()->json(['message' => 'Comment deleted.']);
     }
 }

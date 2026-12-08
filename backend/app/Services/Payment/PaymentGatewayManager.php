@@ -17,7 +17,7 @@ class PaymentGatewayManager
 
     public function driver(?string $name = null): PaymentGateway
     {
-        $name = $name ?: (string) config('marketplace.payment.driver', 'fake');
+        $name = $name ?: PaymentConfig::driver();
 
         if (isset($this->resolved[$name])) {
             return $this->resolved[$name];
@@ -40,6 +40,11 @@ class PaymentGatewayManager
         }
 
         return $this->resolved[$name] = $gateway;
+    }
+
+    public function activeDriverName(): string
+    {
+        return PaymentConfig::driver();
     }
 
     public function configured(): bool

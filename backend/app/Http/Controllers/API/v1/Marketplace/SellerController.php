@@ -17,9 +17,24 @@ class SellerController extends Controller
      */
     public function show(Request $request): JsonResponse
     {
-        $profile = $this->sellers->profile($request->user());
+        $profile = $this->sellers->findProfile($request->user());
 
-        return response()->json(['seller' => $this->shape($profile)]);
+        // Treat empty placeholder rows (without a display_name) as not yet applied.
+        if (! $profile || (empty($profile->display_name) && $profile->status === 'pending')) {
+            return response()->json([
+                'seller' => null,
+                'has_applied' => false,
+                'can_sell' => false,
+                'status' => 'none',
+            ]);
+        }
+
+        return response()->json([
+            'seller' => $this->shape($profile, true),
+            'has_applied' => true,
+            'can_sell' => $profile->isApproved(),
+            'status' => $profile->status,
+        ]);
     }
 
     /**
@@ -42,7 +57,15 @@ class SellerController extends Controller
 
         $profile = $this->sellers->apply($request->user(), $data);
 
-        return response()->json(['seller' => $this->shape($profile)]);
+        return response()->json([
+            'message' => $profile->isApproved()
+                ? 'Your seller profile has been updated.'
+                : 'Your seller upgrade request was submitted! An administrator will review it shortly.',
+            'seller' => $this->shape($profile, true),
+            'has_applied' => true,
+            'can_sell' => $profile->isApproved(),
+            'status' => $profile->status,
+        ]);
     }
 
     /**
@@ -57,15 +80,15 @@ class SellerController extends Controller
 
         abort_unless($profile, 404);
 
-        return response()->json(['seller' => $this->shape($profile)]);
+        return response()->json(['seller' => $this->shape($profile, false)]);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function shape(SellerProfile $profile): array
+    private function shape(SellerProfile $profile, bool $includePrivate = false): array
     {
-        return [
+        $base = [
             'id' => $profile->id,
             'user_id' => $profile->user_id,
             'display_name' => $profile->display_name,
@@ -80,5 +103,13 @@ class SellerController extends Controller
             'approved_at' => $profile->approved_at?->toIso8601String(),
             'created_at' => $profile->created_at?->toIso8601String(),
         ];
+
+        if ($includePrivate) {
+            $base['upi_id'] = $profile->upi_id;
+            $base['gst_number'] = $profile->gst_number;
+            $base['pan_number'] = $profile->pan_number;
+        }
+
+        return $base;
     }
 }

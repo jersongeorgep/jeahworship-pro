@@ -136,6 +136,12 @@ export default function MarketplacePage() {
             Bibles, multilingual hymnals, gifts, and sanctuary essentials — fulfilled by verified
             sellers with secure checkout and buyer protection.
           </p>
+          <div style={{ marginTop: 14 }}>
+            <Link href="/sell" className="shop-btn shop-btn-outline shop-btn-sm">
+              <span>Sell your products · Upgrade to Seller</span>
+              <IconArrowRight size={14} />
+            </Link>
+          </div>
         </div>
 
         <div className="shop-hero-search-wrap">

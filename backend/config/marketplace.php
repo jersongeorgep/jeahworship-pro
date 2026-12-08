@@ -116,11 +116,17 @@ return [
     */
 
     'payment' => [
-        'driver' => env('MARKETPLACE_PAYMENT_DRIVER', 'fake'),
+        'driver' => env('MARKETPLACE_PAYMENT_DRIVER', 'upi'),
         'currency' => env('MARKETPLACE_PAYMENT_CURRENCY', 'INR'),
         'capture_method' => env('MARKETPLACE_PAYMENT_CAPTURE', 'automatic'),
 
         'drivers' => [
+            'upi' => [
+                'class' => App\Services\Payment\Drivers\UpiDirectPaymentGateway::class,
+                'upi_id' => env('UPI_VPA', ''),
+                'payee_name' => env('UPI_PAYEE_NAME', env('APP_NAME', 'Jeah Worship')),
+                'merchant_code' => env('UPI_MERCHANT_CODE', ''),
+            ],
             'fake' => [
                 'class' => App\Services\Payment\Drivers\FakePaymentGateway::class,
             ],

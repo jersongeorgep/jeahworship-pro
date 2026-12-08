@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { api, Checkout, formatMoney, MarketplaceAddress, errorMessage } from '@/lib/api';
+import { api, Checkout, formatMoney, MarketplaceAddress, errorMessage, PaymentGatewayConfig } from '@/lib/api';
+import { openRazorpayCheckout } from '@/lib/razorpay';
+import QRCode from 'qrcode';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -48,6 +50,23 @@ export default function CheckoutPage() {
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState<Checkout | null>(null);
+  const [gatewayCfg, setGatewayCfg] = useState<PaymentGatewayConfig | null>(null);
+  const [pendingUpi, setPendingUpi] = useState<{
+    checkoutId: number;
+    amount: number;
+    currency: string;
+    reference: string;
+    upiId: string;
+    payeeName: string;
+    upiUri: string;
+    qrDataUrl: string;
+  } | null>(null);
+  const [utrInput, setUtrInput] = useState('');
+  const [verifyingUtr, setVerifyingUtr] = useState(false);
+
+  useEffect(() => {
+    api.paymentConfig().then(setGatewayCfg).catch(() => undefined);
+  }, []);
 
   const loadAddresses = useCallback(async () => {
     setLoading(true);
@@ -97,23 +116,123 @@ export default function CheckoutPage() {
 
     setPlacing(true);
     setError(null);
+    let createdCheckoutId: number | null = null;
     try {
       const result = await api.createCheckout({
         address_id: addressId,
         payment_method: paymentMethod,
         notes: notes || undefined,
       });
-      const checkout = await api.payCheckout(result.checkout.id, paymentMethod);
+      createdCheckoutId = result.checkout.id;
+
+      const selectedAddress = addresses.find((a) => a.id === addressId);
+      const isDirectUpi =
+        result.payment?.gateway === 'upi' &&
+        paymentMethod !== 'cod' &&
+        Boolean(result.payment?.upi_uri);
+
+      if (isDirectUpi) {
+        const qrDataUrl = await QRCode.toDataURL(result.payment.upi_uri!, {
+          width: 240,
+          margin: 2,
+          color: { dark: '#0f172a', light: '#ffffff' },
+        });
+        setPendingUpi({
+          checkoutId: result.checkout.id,
+          amount: result.checkout.total_amount,
+          currency: result.checkout.currency || 'INR',
+          reference: result.checkout.reference.slice(0, 12).toUpperCase(),
+          upiId: result.payment.upi_id || '',
+          payeeName: result.payment.upi_payee_name || 'Jeah Worship',
+          upiUri: result.payment.upi_uri!,
+          qrDataUrl,
+        });
+        setUtrInput('');
+        return;
+      }
+
+      const isRazorpay =
+        result.payment?.gateway === 'razorpay' &&
+        paymentMethod !== 'cod' &&
+        Boolean(result.payment?.key_id) &&
+        Boolean(result.payment?.gateway_order_id);
+
+      let checkout: Checkout;
+
+      if (isRazorpay) {
+        const rzpResponse = await openRazorpayCheckout({
+          key: result.payment.key_id!,
+          amount: result.payment.amount_paise || Math.round(result.checkout.total_amount * 100),
+          currency: result.payment.currency || 'INR',
+          order_id: result.payment.gateway_order_id!,
+          name: 'Jeah Worship Store',
+          description: `Order ${result.checkout.reference.slice(0, 8)}`,
+          prefill: {
+            name: selectedAddress?.recipient_name || user?.name || undefined,
+            email: user?.email || undefined,
+            contact: selectedAddress?.phone || user?.mobile || undefined,
+          },
+        });
+
+        checkout = await api.payCheckout(result.checkout.id, {
+          method: paymentMethod,
+          razorpay_payment_id: rzpResponse.razorpay_payment_id,
+          razorpay_order_id: rzpResponse.razorpay_order_id,
+          razorpay_signature: rzpResponse.razorpay_signature,
+        });
+      } else {
+        checkout = await api.payCheckout(result.checkout.id, { method: paymentMethod });
+      }
+
       setPlaced(checkout);
       toast('Order placed successfully!', 'success');
       await refresh().catch(() => undefined);
     } catch (err) {
+      if (createdCheckoutId && err instanceof Error && /cancelled/i.test(err.message)) {
+        api.cancelCheckout(createdCheckoutId, 'Cancelled during payment').catch(() => undefined);
+      }
       const msg = errorMessage(err, 'The payment could not be completed.');
       setError(msg);
       toast(msg, 'error');
     } finally {
       setPlacing(false);
     }
+  };
+
+  const confirmUpiPayment = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pendingUpi) return;
+    const cleaned = utrInput.trim().replace(/\s+/g, '');
+    if (cleaned.length < 6) {
+      setError('Please enter your 12-digit UPI UTR / Transaction ID.');
+      return;
+    }
+
+    setVerifyingUtr(true);
+    setError(null);
+    try {
+      const checkout = await api.payCheckout(pendingUpi.checkoutId, {
+        method: 'upi',
+        utr: cleaned,
+      });
+      setPendingUpi(null);
+      setPlaced(checkout);
+      toast('UPI payment confirmed & order placed!', 'success');
+      await refresh().catch(() => undefined);
+    } catch (err) {
+      const msg = errorMessage(err, 'Could not confirm UPI payment.');
+      setError(msg);
+      toast(msg, 'error');
+    } finally {
+      setVerifyingUtr(false);
+    }
+  };
+
+  const cancelPendingUpi = () => {
+    if (pendingUpi) {
+      api.cancelCheckout(pendingUpi.checkoutId, 'Cancelled UPI payment').catch(() => undefined);
+    }
+    setPendingUpi(null);
   };
 
   if (!token) {
@@ -128,6 +247,87 @@ export default function CheckoutPage() {
           <Link href="/login?redirect=/checkout" className="shop-btn">
             Sign in
           </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (pendingUpi) {
+    return (
+      <div className="shop-container">
+        <div className="shop-panel" style={{ maxWidth: 520, margin: '28px auto', textAlign: 'center' }}>
+          <h2 style={{ justifyContent: 'center', marginBottom: 6 }}>
+            <IconSmartphone size={20} />
+            Complete UPI Payment
+          </h2>
+          <p className="muted" style={{ marginBottom: 18 }}>
+            Scan the QR code with GPay, PhonePe, Paytm, or BHIM — or tap Open UPI App on mobile.
+          </p>
+
+          {error && <div className="shop-alert" style={{ textAlign: 'left', marginBottom: 14 }}>{error}</div>}
+
+          <div
+            style={{
+              background: '#ffffff',
+              display: 'inline-block',
+              padding: 14,
+              borderRadius: 18,
+              border: '1px solid var(--border)',
+              marginBottom: 14,
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={pendingUpi.qrDataUrl} alt="UPI Payment QR Code" width={220} height={220} />
+          </div>
+
+          <div style={{ fontSize: 28, fontWeight: 900, marginBottom: 6 }}>
+            {formatMoney(pendingUpi.amount, pendingUpi.currency)}
+          </div>
+          <div style={{ marginBottom: 14, fontSize: 14 }}>
+            UPI ID: <strong>{pendingUpi.upiId}</strong> · {pendingUpi.payeeName}
+          </div>
+
+          <div className="shop-detail-actions" style={{ justifyContent: 'center', marginBottom: 20 }}>
+            <a href={pendingUpi.upiUri} className="shop-btn">
+              <IconSmartphone size={15} />
+              <span>Open UPI App</span>
+            </a>
+            <button
+              type="button"
+              className="shop-btn shop-btn-outline"
+              onClick={() => {
+                navigator.clipboard?.writeText(pendingUpi.upiId).catch(() => undefined);
+                toast('UPI ID copied', 'info');
+              }}
+            >
+              Copy UPI ID
+            </button>
+          </div>
+
+          <form onSubmit={confirmUpiPayment} style={{ textAlign: 'left' }}>
+            <label className="shop-field">
+              Enter 12-digit UTR / UPI Transaction ID
+              <input
+                value={utrInput}
+                onChange={(e) => setUtrInput(e.target.value)}
+                placeholder="e.g. 412345678901"
+                required
+              />
+            </label>
+            <div className="shop-detail-actions" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="shop-btn shop-btn-ghost"
+                disabled={verifyingUtr}
+                onClick={cancelPendingUpi}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="shop-btn" disabled={verifyingUtr} style={{ flex: 1 }}>
+                {verifyingUtr ? 'Confirming…' : 'Confirm UPI Payment'}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     );
@@ -351,15 +551,9 @@ export default function CheckoutPage() {
             {[
               {
                 value: 'upi',
-                label: 'UPI (GPay / PhonePe / Paytm)',
-                hint: 'Instant payment via any UPI app',
+                label: 'UPI (GPay / PhonePe / Paytm / BHIM)',
+                hint: 'Pay directly via any UPI app or QR code — zero gateway fee',
                 icon: <IconSmartphone size={18} />,
-              },
-              {
-                value: 'card',
-                label: 'Credit or Debit Card',
-                hint: 'Visa, Mastercard, RuPay supported',
-                icon: <IconCreditCard size={18} />,
               },
               {
                 value: 'cod',
@@ -453,7 +647,13 @@ export default function CheckoutPage() {
 
           <div className="shop-summary-trust">
             <IconShield size={14} />
-            <span>Encrypted checkout & buyer protection</span>
+            <span>
+              {gatewayCfg?.driver === 'upi'
+                ? 'Direct UPI Apps · GPay, PhonePe, Paytm & BHIM'
+                : gatewayCfg?.driver === 'razorpay'
+                  ? 'Secured by Razorpay · UPI'
+                  : 'Encrypted checkout & buyer protection'}
+            </span>
           </div>
         </aside>
       </div>
