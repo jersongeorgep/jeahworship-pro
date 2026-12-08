@@ -13,7 +13,7 @@ const theme = useThemeStore();
 
             <div class="visual-content">
                 <div class="auth-brand">
-                    <img src="/images/logo-white.png" alt="JeahWorship" class="auth-logo" />
+                    <img src="/images/logo-white.png?v=2" alt="JeahWorship" class="auth-logo" />
                 </div>
             </div>
 

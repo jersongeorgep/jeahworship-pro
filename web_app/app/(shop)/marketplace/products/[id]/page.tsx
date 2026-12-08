@@ -6,12 +6,28 @@ import { useParams, useRouter } from 'next/navigation';
 import { api, formatMoney, MarketplaceProduct, errorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
+import { useToast } from '@/contexts/ToastContext';
+import {
+  IconArrowRight,
+  IconChevronRight,
+  IconMinus,
+  IconPlus,
+  IconRotate,
+  IconShare,
+  IconShield,
+  IconShoppingBag,
+  IconStar,
+  IconTruck,
+  IconX,
+  IconZoomIn,
+} from '@/components/Icons';
 
 export default function ProductPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { token } = useAuth();
   const { addToCart } = useCart();
+  const { toast } = useToast();
 
   const [product, setProduct] = useState<MarketplaceProduct | null>(null);
   const [related, setRelated] = useState<MarketplaceProduct[]>([]);
@@ -21,6 +37,7 @@ export default function ProductPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,6 +60,7 @@ export default function ProductPage() {
   const add = async (goToCheckout: boolean) => {
     if (!product) return;
     if (!token) {
+      toast('Please sign in to continue', 'info');
       router.push(`/login?redirect=/marketplace/products/${product.id}`);
       return;
     }
@@ -56,11 +74,24 @@ export default function ProductPage() {
         router.push('/checkout');
       } else {
         setNotice('Added to your cart.');
+        toast(`Added ${quantity} × "${product.name}" to cart`, 'success');
       }
     } catch (err) {
-      setError(errorMessage(err, 'Could not add this product to your cart.'));
+      const msg = errorMessage(err, 'Could not add this product to your cart.');
+      setError(msg);
+      toast(msg, 'error');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const shareProduct = async () => {
+    if (!product) return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast('Product link copied to clipboard', 'success');
+    } catch {
+      toast('Copy the URL from your address bar to share', 'info');
     }
   };
 
@@ -69,10 +100,12 @@ export default function ProductPage() {
       <div className="shop-container">
         <div className="shop-detail">
           <div className="shop-detail-media shop-skeleton" />
-          <div>
-            <div className="shop-skeleton" style={{ height: 28, width: '60%', marginBottom: 12 }} />
-            <div className="shop-skeleton" style={{ height: 18, width: '30%', marginBottom: 24 }} />
-            <div className="shop-skeleton" style={{ height: 120 }} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="shop-skeleton" style={{ height: 14, width: '30%' }} />
+            <div className="shop-skeleton" style={{ height: 34, width: '75%' }} />
+            <div className="shop-skeleton" style={{ height: 22, width: '40%' }} />
+            <div className="shop-skeleton" style={{ height: 42, width: '35%' }} />
+            <div className="shop-skeleton" style={{ height: 110 }} />
           </div>
         </div>
       </div>
@@ -99,41 +132,77 @@ export default function ProductPage() {
 
   return (
     <div className="shop-container">
-      <nav className="shop-crumbs">
+      <nav className="shop-crumbs" aria-label="Breadcrumb">
         <Link href="/marketplace">Marketplace</Link>
-        <span>/</span>
+        <IconChevronRight size={14} />
         {product.marketplace_category && (
           <>
             <span>{product.marketplace_category.name}</span>
-            <span>/</span>
+            <IconChevronRight size={14} />
           </>
         )}
         <span>{product.name}</span>
       </nav>
 
       <div className="shop-detail">
-        <div className="shop-detail-media">
+        <div
+          className="shop-detail-media"
+          onClick={() => product.image && setLightboxOpen(true)}
+          role={product.image ? 'button' : undefined}
+          tabIndex={product.image ? 0 : undefined}
+          onKeyDown={(e) => {
+            if (product.image && (e.key === 'Enter' || e.key === ' ')) {
+              setLightboxOpen(true);
+            }
+          }}
+        >
           {product.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.image} alt={product.name} />
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={product.image} alt={product.name} />
+              <span className="shop-zoom-hint">
+                <IconZoomIn size={14} />
+                Click to zoom
+              </span>
+            </>
           ) : (
             <span className="shop-card-placeholder">JW</span>
           )}
         </div>
 
         <div className="shop-detail-info">
-          <span className="shop-card-cat">
-            {product.marketplace_category?.name || product.category || 'General'}
-          </span>
+          <div className="shop-detail-top-row">
+            <span className="shop-card-cat">
+              {product.marketplace_category?.name || product.category || 'General'}
+            </span>
+            <button
+              type="button"
+              className="shop-copy-btn"
+              onClick={shareProduct}
+              aria-label="Share product link"
+            >
+              <IconShare size={13} />
+              <span>Share</span>
+            </button>
+          </div>
+
           <h1>{product.name}</h1>
 
           <div className="shop-detail-rating">
-            ★ {product.rating_average ? product.rating_average.toFixed(1) : 'New'}
+            <IconStar size={15} />
+            <strong>{product.rating_average ? product.rating_average.toFixed(1) : 'New'}</strong>
             <span>· {product.rating_count} review(s)</span>
             <span>· {product.sold_count} sold</span>
           </div>
 
-          <div className="shop-detail-price">{formatMoney(unitPrice)}</div>
+          <div className="shop-detail-price-box">
+            <div className="shop-detail-price">{formatMoney(unitPrice)}</div>
+            {quantity > 1 && (
+              <span className="shop-detail-subtotal">
+                Total: {formatMoney(unitPrice * quantity)}
+              </span>
+            )}
+          </div>
 
           <div className="shop-detail-meta">
             <span className={stock > 0 ? 'ok' : 'bad'}>
@@ -141,16 +210,16 @@ export default function ProductPage() {
             </span>
             {product.seller?.name && (
               <span>
-                Sold by {product.seller.name}
+                Sold by <strong>{product.seller.name}</strong>
                 {product.seller.is_official && <em className="shop-official">Official</em>}
               </span>
             )}
-            <span className="capitalize">{product.condition || 'new'}</span>
+            <span className="capitalize">Condition: {product.condition || 'new'}</span>
           </div>
 
           {product.variations && product.variations.length > 0 && (
             <div className="shop-variations">
-              <span className="shop-label">Options</span>
+              <span className="shop-label">Select option</span>
               <div className="shop-chips">
                 {product.variations
                   .filter((option) => option.is_active)
@@ -159,7 +228,10 @@ export default function ProductPage() {
                       key={option.id}
                       type="button"
                       className={`shop-chip ${variationId === option.id ? 'active' : ''}`}
-                      onClick={() => setVariationId(option.id)}
+                      onClick={() => {
+                        setVariationId(option.id);
+                        setQuantity(1);
+                      }}
                     >
                       {option.name}: {option.value}
                       {option.price !== null ? ` · ${formatMoney(option.price)}` : ''}
@@ -172,21 +244,36 @@ export default function ProductPage() {
           <div className="shop-quantity">
             <span className="shop-label">Quantity</span>
             <div className="shop-stepper">
-              <button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))}>
-                −
+              <button
+                type="button"
+                disabled={quantity <= 1}
+                onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+                aria-label="Decrease quantity"
+              >
+                <IconMinus size={15} />
               </button>
               <span>{quantity}</span>
               <button
                 type="button"
+                disabled={quantity >= Math.max(1, stock)}
                 onClick={() => setQuantity((value) => Math.min(Math.max(1, stock), value + 1))}
+                aria-label="Increase quantity"
               >
-                +
+                <IconPlus size={15} />
               </button>
             </div>
           </div>
 
-          {error && <div className="shop-alert">{error}</div>}
-          {notice && <div className="shop-alert success">{notice}</div>}
+          {error && (
+            <div className="shop-alert" style={{ marginTop: 16 }}>
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="shop-alert success" style={{ marginTop: 16 }}>
+              {notice}
+            </div>
+          )}
 
           <div className="shop-detail-actions">
             <button
@@ -195,7 +282,8 @@ export default function ProductPage() {
               disabled={stock <= 0 || busy}
               onClick={() => add(false)}
             >
-              Add to cart
+              <IconShoppingBag size={16} />
+              <span>Add to cart</span>
             </button>
             <button
               type="button"
@@ -203,21 +291,35 @@ export default function ProductPage() {
               disabled={stock <= 0 || busy}
               onClick={() => add(true)}
             >
-              {busy ? 'Please wait…' : 'Buy now'}
+              <span>{busy ? 'Please wait…' : 'Buy now'}</span>
+              <IconArrowRight size={16} />
             </button>
           </div>
 
-          <div className="shop-perks">
-            <span>{product.is_returnable ? `${product.return_window_days}-day returns` : 'No returns'}</span>
-            <span>
-              {product.shipping_fee > 0 ? `${formatMoney(product.shipping_fee)} shipping` : 'Free shipping'}
-            </span>
-            <span>Secure checkout</span>
+          <div className="shop-perks-grid">
+            <div className="shop-perk-item">
+              <IconRotate size={16} />
+              <span>
+                {product.is_returnable ? `${product.return_window_days}-day returns` : 'Final sale'}
+              </span>
+            </div>
+            <div className="shop-perk-item">
+              <IconTruck size={16} />
+              <span>
+                {product.shipping_fee > 0
+                  ? `${formatMoney(product.shipping_fee)} shipping`
+                  : 'Free shipping'}
+              </span>
+            </div>
+            <div className="shop-perk-item">
+              <IconShield size={16} />
+              <span>Buyer protection</span>
+            </div>
           </div>
 
           {product.description && (
             <div className="shop-description">
-              <h2>Description</h2>
+              <h2>About this item</h2>
               <p>{product.description}</p>
             </div>
           )}
@@ -239,13 +341,36 @@ export default function ProductPage() {
                   )}
                 </div>
                 <div className="shop-card-body">
-                  <h3>{item.name}</h3>
+                  <span className="shop-card-title">{item.name}</span>
                   <div className="shop-card-price">{formatMoney(item.price)}</div>
                 </div>
               </Link>
             ))}
           </div>
         </section>
+      )}
+
+      {lightboxOpen && product.image && (
+        <div
+          className="shop-modal-backdrop"
+          onClick={() => setLightboxOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Product image preview"
+        >
+          <div className="shop-modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="icon-btn shop-modal-close"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close image preview"
+            >
+              <IconX size={18} />
+            </button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={product.image} alt={product.name} className="shop-lightbox-img" />
+          </div>
+        </div>
       )}
     </div>
   );

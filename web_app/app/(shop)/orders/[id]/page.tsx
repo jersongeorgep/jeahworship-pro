@@ -5,13 +5,36 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api, formatMoney, MarketplaceOrder, errorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
+import {
+  IconChevronRight,
+  IconCopy,
+  IconMapPin,
+  IconPackage,
+  IconTruck,
+} from '@/components/Icons';
 
 const CANCELLABLE = ['pending', 'accepted'];
 const RETURNABLE = ['delivered'];
+const STAGES = [
+  { key: 'pending', label: 'Placed' },
+  { key: 'processing', label: 'Preparing' },
+  { key: 'shipped', label: 'Shipped' },
+  { key: 'delivered', label: 'Delivered' },
+];
+
+function stageIndex(status: string): number {
+  if (status === 'delivered') return 3;
+  if (status === 'shipped') return 2;
+  if (status === 'accepted' || status === 'processing') return 1;
+  if (status === 'pending') return 0;
+  return -1;
+}
 
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const { token } = useAuth();
+  const { toast } = useToast();
 
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,6 +59,15 @@ export default function OrderDetailPage() {
     load();
   }, [load]);
 
+  const copyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast(`${label} copied`, 'success');
+    } catch {
+      toast(`Could not copy ${label.toLowerCase()}`, 'error');
+    }
+  };
+
   const submit = async () => {
     if (!order) return;
     if (!reason.trim()) {
@@ -51,11 +83,14 @@ export default function OrderDetailPage() {
           ? await api.returnOrder(order.id, reason.trim())
           : await api.cancelOrder(order.id, reason.trim());
       setOrder((current) => (current ? { ...current, ...updated } : updated));
+      toast(mode === 'return' ? 'Return requested' : 'Order cancelled', 'info');
       setMode(null);
       setReason('');
       await load();
     } catch (err) {
-      setError(errorMessage(err, 'The action could not be completed.'));
+      const msg = errorMessage(err, 'The action could not be completed.');
+      setError(msg);
+      toast(msg, 'error');
     } finally {
       setBusy(false);
     }
@@ -65,6 +100,9 @@ export default function OrderDetailPage() {
     return (
       <div className="shop-container">
         <div className="shop-empty">
+          <div className="shop-empty-icon">
+            <IconPackage size={28} />
+          </div>
           <h2>Sign in to view this order</h2>
           <Link href={`/login?redirect=/orders/${params.id}`} className="shop-btn">
             Sign in
@@ -96,11 +134,13 @@ export default function OrderDetailPage() {
     );
   }
 
+  const activeStage = stageIndex(order.status);
+
   return (
     <div className="shop-container">
-      <nav className="shop-crumbs">
+      <nav className="shop-crumbs" aria-label="Breadcrumb">
         <Link href="/orders">Orders</Link>
-        <span>/</span>
+        <IconChevronRight size={14} />
         <span>{order.order_number}</span>
       </nav>
 
@@ -112,7 +152,17 @@ export default function OrderDetailPage() {
             <div className="shop-order-head">
               <div>
                 <span className="muted">Order number</span>
-                <strong>{order.order_number}</strong>
+                <div className="shop-copy-row">
+                  <strong>{order.order_number}</strong>
+                  <button
+                    type="button"
+                    className="shop-copy-btn"
+                    onClick={() => copyText(order.order_number, 'Order number')}
+                  >
+                    <IconCopy size={13} />
+                    <span>Copy</span>
+                  </button>
+                </div>
                 <span className="muted">
                   Placed {order.created_at?.slice(0, 10)} · {order.seller?.name || 'Seller'}
                 </span>
@@ -120,19 +170,50 @@ export default function OrderDetailPage() {
               <span className={`shop-status ${order.status}`}>{order.status}</span>
             </div>
 
+            {activeStage >= 0 && (
+              <div className="shop-progress-track" aria-label="Order progress">
+                {STAGES.map((stage, idx) => (
+                  <div
+                    key={stage.key}
+                    className={`shop-track-step ${idx <= activeStage ? 'done' : ''}`}
+                  >
+                    <div className="shop-track-bar" />
+                    <span>{stage.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {order.tracking_number && (
               <div className="shop-callout">
-                <span className="muted">Tracking</span>
-                <strong>
-                  {order.carrier ? `${order.carrier} · ` : ''}
-                  {order.tracking_number}
-                </strong>
+                <div>
+                  <span className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <IconTruck size={14} /> Shipment tracking
+                  </span>
+                  <div style={{ marginTop: 2 }}>
+                    <strong>
+                      {order.carrier ? `${order.carrier} · ` : ''}
+                      {order.tracking_number}
+                    </strong>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="shop-copy-btn"
+                  onClick={() => copyText(order.tracking_number!, 'Tracking number')}
+                >
+                  <IconCopy size={13} />
+                  <span>Copy</span>
+                </button>
               </div>
             )}
           </section>
 
           <section className="shop-panel">
-            <h2>Items</h2>
+            <h2>
+              <IconPackage size={18} />
+              Items
+            </h2>
             {order.items?.map((item) => (
               <div key={item.id} className="shop-order-item">
                 <div className="shop-cart-thumb">
@@ -156,9 +237,12 @@ export default function OrderDetailPage() {
 
           {order.address && (
             <section className="shop-panel">
-              <h2>Delivery address</h2>
+              <h2>
+                <IconMapPin size={18} />
+                Delivery address
+              </h2>
               <p>
-                {order.address.recipient_name}
+                <strong>{order.address.recipient_name}</strong>
                 <br />
                 {order.address.line1}
                 {order.address.line2 ? `, ${order.address.line2}` : ''}
@@ -172,7 +256,7 @@ export default function OrderDetailPage() {
 
           {order.events && order.events.length > 0 && (
             <section className="shop-panel">
-              <h2>Timeline</h2>
+              <h2>Activity timeline</h2>
               <ol className="shop-timeline">
                 {order.events.map((event) => (
                   <li key={event.id}>
@@ -190,7 +274,12 @@ export default function OrderDetailPage() {
               <h2>{mode === 'return' ? 'Request a return' : 'Cancel this order'}</h2>
               <label className="shop-field">
                 Reason
-                <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} />
+                <textarea
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  rows={3}
+                  placeholder="Tell us why you're making this request…"
+                />
               </label>
               <div className="shop-detail-actions">
                 <button
@@ -211,12 +300,20 @@ export default function OrderDetailPage() {
           ) : (
             <div className="shop-detail-actions">
               {CANCELLABLE.includes(order.status) && (
-                <button type="button" className="shop-btn shop-btn-danger" onClick={() => setMode('cancel')}>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn-danger"
+                  onClick={() => setMode('cancel')}
+                >
                   Cancel order
                 </button>
               )}
               {RETURNABLE.includes(order.status) && (
-                <button type="button" className="shop-btn shop-btn-outline" onClick={() => setMode('return')}>
+                <button
+                  type="button"
+                  className="shop-btn shop-btn-outline"
+                  onClick={() => setMode('return')}
+                >
                   Request return
                 </button>
               )}
@@ -240,7 +337,7 @@ export default function OrderDetailPage() {
             <span>Total paid</span>
             <strong>{formatMoney(order.total_amount)}</strong>
           </div>
-          <p className="muted">
+          <p className="muted" style={{ textTransform: 'capitalize' }}>
             {order.payment_status} · {order.payment_method || '—'}
           </p>
         </aside>

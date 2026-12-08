@@ -37,7 +37,7 @@ Route::apiResource('jeah-chapters', JeahChapterApiController::class);
 // NEW MODULES
 Route::get('products', [App\Http\Controllers\API\ProductApiController::class, 'index']);
 
-Route::middleware('auth:api')->group(function () {
+Route::middleware('auth:sanctum,api')->group(function () {
     // Favorites
     Route::get('favorites', [App\Http\Controllers\API\FavoriteApiController::class, 'index']);
     Route::post('favorites/toggle', [App\Http\Controllers\API\FavoriteApiController::class, 'toggle']);
@@ -235,7 +235,7 @@ Route::prefix('v1/marketplace')->group(function () {
 });
 
 // Notification Routes
-Route::middleware('auth:api')->group(function () {
+Route::middleware('auth:sanctum,api')->group(function () {
     Route::apiResource('notifications', App\Http\Controllers\API\NotificationController::class);
     Route::post('notifications/{id}/send', [App\Http\Controllers\API\NotificationController::class, 'sendNow']);
     Route::post('notifications/device/register', [App\Http\Controllers\API\NotificationController::class, 'registerDevice']);

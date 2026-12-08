@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, formatMoney, MarketplaceOrder, Paginated, errorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { IconArrowRight, IconChevronRight, IconPackage } from '@/components/Icons';
 
 const FILTERS = [
-  { value: '', label: 'All' },
+  { value: '', label: 'All Orders' },
   { value: 'pending', label: 'Pending' },
   { value: 'shipped', label: 'Shipped' },
   { value: 'delivered', label: 'Delivered' },
@@ -49,7 +50,11 @@ export default function OrdersPage() {
     return (
       <div className="shop-container">
         <div className="shop-empty">
+          <div className="shop-empty-icon">
+            <IconPackage size={28} />
+          </div>
           <h2>Sign in to view orders</h2>
+          <p>Track deliveries, seller updates, and returns from your account.</p>
           <Link href="/login?redirect=/orders" className="shop-btn">
             Sign in
           </Link>
@@ -63,11 +68,15 @@ export default function OrdersPage() {
       <div className="shop-page-head">
         <div>
           <h1>My orders</h1>
-          <p>Track every seller shipment in one place.</p>
+          <p>Track every seller shipment and status update in one place.</p>
         </div>
+        <Link href="/marketplace" className="shop-btn shop-btn-ghost shop-btn-sm">
+          <span>Continue shopping</span>
+          <IconArrowRight size={15} />
+        </Link>
       </div>
 
-      <div className="shop-chips" style={{ marginBottom: 20 }}>
+      <div className="shop-chips" style={{ marginBottom: 22 }}>
         {FILTERS.map((filter) => (
           <button
             key={filter.value}
@@ -87,15 +96,20 @@ export default function OrdersPage() {
 
       {loading ? (
         <div className="shop-stack">
-          <div className="shop-skeleton" style={{ height: 120 }} />
-          <div className="shop-skeleton" style={{ height: 120 }} />
+          <div className="shop-skeleton" style={{ height: 96 }} />
+          <div className="shop-skeleton" style={{ height: 96 }} />
+          <div className="shop-skeleton" style={{ height: 96 }} />
         </div>
       ) : orders.length === 0 ? (
         <div className="shop-empty">
+          <div className="shop-empty-icon">
+            <IconPackage size={28} />
+          </div>
           <h2>No orders yet</h2>
-          <p>Your purchases will appear here.</p>
+          <p>Your marketplace purchases and shipment updates will appear here.</p>
           <Link href="/marketplace" className="shop-btn">
-            Start shopping
+            <span>Start shopping</span>
+            <IconArrowRight size={16} />
           </Link>
         </div>
       ) : (
@@ -105,14 +119,14 @@ export default function OrdersPage() {
               <Link key={order.id} href={`/orders/${order.id}`} className="shop-order-card">
                 <div>
                   <span className="muted">Order</span>
-                  <strong>{order.order_number.slice(0, 13)}…</strong>
+                  <strong>{order.order_number.slice(0, 15)}…</strong>
                   <span className="muted">
                     {order.created_at?.slice(0, 10)} · {order.seller?.name || 'Seller'}
                   </span>
                 </div>
                 <div>
                   <span className={`shop-status ${order.status}`}>{order.status}</span>
-                  <span className="muted">{order.payment_status}</span>
+                  <span className="muted">Payment: {order.payment_status}</span>
                 </div>
                 <div>
                   <strong>{formatMoney(order.total_amount)}</strong>
@@ -120,7 +134,9 @@ export default function OrdersPage() {
                     {order.items?.length ?? 0} item{(order.items?.length ?? 0) === 1 ? '' : 's'}
                   </span>
                 </div>
-                <span className="shop-chevron">›</span>
+                <span className="shop-chevron">
+                  <IconChevronRight size={20} />
+                </span>
               </Link>
             ))}
           </div>
@@ -136,7 +152,7 @@ export default function OrdersPage() {
                 Previous
               </button>
               <span>
-                Page {meta.current_page} of {meta.last_page}
+                Page <strong>{meta.current_page}</strong> of <strong>{meta.last_page}</strong>
               </span>
               <button
                 type="button"

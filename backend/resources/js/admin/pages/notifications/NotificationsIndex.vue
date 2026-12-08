@@ -46,8 +46,8 @@
                 <Column header="Actions" style="width: 200px">
                     <template #body="{ data }">
                         <Button icon="pi pi-eye" text rounded @click="$router.push(`/admin/notifications/${data.id}/view`)" />
-                        <Button icon="pi pi-pencil" text rounded @click="$router.push(`/admin/notifications/${data.id}/edit`)" v-if="data.status === 'draft'" />
-                        <Button icon="pi pi-send" text rounded severity="success" @click="sendNow(data.id)" v-if="data.status === 'draft'" />
+                        <Button icon="pi pi-pencil" text rounded @click="$router.push(`/admin/notifications/${data.id}/edit`)" v-if="data.status !== 'sent'" />
+                        <Button icon="pi pi-send" text rounded severity="success" @click="sendNow(data.id)" v-if="data.status !== 'sent'" />
                         <Button icon="pi pi-trash" text rounded severity="danger" @click="deleteNotification(data.id)" />
                     </template>
                 </Column>

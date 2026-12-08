@@ -102,6 +102,30 @@ class AuthController extends Controller
         // App members may only sign in once both contact points are verified
         // and an administrator has not suspended the account.
         if ($user->registration_source === config('member.source', 'app')) {
+            // The credentials are correct but onboarding is incomplete. Hand
+            // back a short-lived token so the app can resume verification
+            // instead of forcing the member to register again.
+            if ($user->member_status === User::STATUS_PENDING) {
+                $user->tokens()->where('name', 'member-pending')->delete();
+
+                return response()->json([
+                    'message' => 'Your account still needs verification. Verify your email address and mobile number to continue.',
+                    'verification_required' => true,
+                    'member' => [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'mobile' => $user->mobile,
+                        'country_code' => $user->country_code,
+                        'member_status' => $user->member_status,
+                    ],
+                    'pending_token' => $user->createToken('member-pending', ['verify', 'resend'])->plainTextToken,
+                    'token_type' => 'Bearer',
+                    'pending_verifications' => $user->pendingVerifications(),
+                    'resend_cooldown_seconds' => 0,
+                ], 403);
+            }
+
             if ($user->member_status !== User::STATUS_ACTIVE) {
                 throw ValidationException::withMessages([
                     'email' => [$this->memberStatusMessage($user)],

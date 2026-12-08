@@ -1,11 +1,18 @@
 <script setup>
-import { computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 
+const props = defineProps({
+    open: { type: Boolean, default: false },
+    collapsed: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(['close', 'toggle-collapse']);
+
 const route = useRoute();
-const router = useRouter();
 const auth = useAuthStore();
+const filterText = ref('');
 
 const sections = [
     {
@@ -40,7 +47,7 @@ const sections = [
             { name: 'members', label: 'Members', icon: 'pi pi-id-card', permission: 'members.view' },
             { name: 'member-requests', label: 'Data requests', icon: 'pi pi-inbox', permission: 'members.requests.view' },
             { name: 'users', label: 'Users', icon: 'pi pi-users', permission: 'users.view' },
-            { name: 'roles', label: 'Roles & permissions', icon: 'pi pi-id-card', permission: 'roles.view' },
+            { name: 'roles', label: 'Roles & permissions', icon: 'pi pi-shield', permission: 'roles.view' },
         ],
     },
     {
@@ -58,49 +65,92 @@ const sections = [
     },
 ];
 
-const visibleSections = computed(() =>
-    sections
+const visibleSections = computed(() => {
+    const q = filterText.value.trim().toLowerCase();
+    return sections
         .map((section) => ({
             ...section,
-            items: section.items.filter((item) => auth.canAccess(item.permission)),
+            items: section.items.filter((item) => {
+                if (!auth.canAccess(item.permission)) return false;
+                if (!q) return true;
+                return (
+                    item.label.toLowerCase().includes(q) ||
+                    section.label.toLowerCase().includes(q)
+                );
+            }),
         }))
-        .filter((section) => section.items.length > 0)
-);
+        .filter((section) => section.items.length > 0);
+});
 
 function isActive(item) {
     return route.matched.some((matched) => matched.name === item.name);
 }
-
-defineEmits(['close']);
 </script>
 
 <template>
-    <aside class="admin-sidebar" :class="{ open: $attrs.open }">
+    <aside class="admin-sidebar" :class="{ open: props.open, collapsed: props.collapsed }">
         <div class="sidebar-brand">
-            <img src="/images/logo-white.png" alt="JeahWorship" class="brand-logo" />
-            <div class="brand-text">JeahWorship</div>
+            <router-link :to="{ name: 'dashboard' }" class="sidebar-brand-link" @click="emit('close')">
+                <img src="/images/logo-white.png?v=2" alt="JeahWorship" class="brand-logo" />
+                <div v-if="!props.collapsed" class="brand-sub">Admin Console</div>
+            </router-link>
+
+            <button
+                type="button"
+                class="sidebar-collapse-btn"
+                :title="props.collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+                :aria-label="props.collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+                @click="emit('toggle-collapse')"
+            >
+                <i :class="props.collapsed ? 'pi pi-angle-right' : 'pi pi-angle-left'" />
+            </button>
         </div>
 
-        <nav class="sidebar-nav">
+        <div v-if="!props.collapsed" class="sidebar-search">
+            <i class="pi pi-search" />
+            <input
+                v-model="filterText"
+                type="text"
+                placeholder="Filter menu…"
+                aria-label="Filter sidebar navigation"
+            />
+            <button
+                v-if="filterText"
+                type="button"
+                class="sidebar-search-clear"
+                aria-label="Clear filter"
+                @click="filterText = ''"
+            >
+                <i class="pi pi-times" />
+            </button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Primary navigation">
             <template v-for="section in visibleSections" :key="section.label">
-                <div class="nav-section">{{ section.label }}</div>
+                <div v-if="!props.collapsed" class="nav-section">{{ section.label }}</div>
+                <div v-else class="nav-divider" />
                 <router-link
                     v-for="item in section.items"
                     :key="item.name"
+                    v-tooltip.right="props.collapsed ? item.label : null"
                     :to="{ name: item.name }"
                     class="nav-link"
                     :class="{ 'router-link-active': isActive(item) }"
-                    @click="$emit('close')"
+                    @click="emit('close')"
                 >
                     <i :class="item.icon" />
-                    <span>{{ item.label }}</span>
+                    <span v-if="!props.collapsed">{{ item.label }}</span>
                 </router-link>
             </template>
+
+            <div v-if="!visibleSections.length && !props.collapsed" class="sidebar-no-match">
+                No menu items match “{{ filterText }}”
+            </div>
         </nav>
 
         <div class="sidebar-footer">
             <span class="status-dot ok" />
-            Service of Songs · v2 admin
+            <span v-if="!props.collapsed">Service of Songs · Admin v2</span>
         </div>
     </aside>
 </template>

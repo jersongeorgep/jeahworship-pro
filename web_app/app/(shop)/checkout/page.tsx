@@ -5,6 +5,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, Checkout, formatMoney, MarketplaceAddress, errorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
+import { useToast } from '@/contexts/ToastContext';
+import {
+  IconArrowRight,
+  IconBanknote,
+  IconCheck,
+  IconCreditCard,
+  IconLock,
+  IconMapPin,
+  IconPlus,
+  IconShield,
+  IconShoppingBag,
+  IconSmartphone,
+} from '@/components/Icons';
 
 const EMPTY_ADDRESS = {
   label: 'Home',
@@ -22,6 +35,7 @@ const EMPTY_ADDRESS = {
 export default function CheckoutPage() {
   const { token, user } = useAuth();
   const { items, totals, refresh, loading: cartLoading } = useCart();
+  const { toast } = useToast();
 
   const [addresses, setAddresses] = useState<MarketplaceAddress[]>([]);
   const [addressId, setAddressId] = useState<number | null>(null);
@@ -64,8 +78,12 @@ export default function CheckoutPage() {
       setAddresses(list);
       setAddressId(address.id);
       setShowForm(false);
+      setForm({ ...EMPTY_ADDRESS });
+      toast('Delivery address saved', 'success');
     } catch (err) {
-      setError(errorMessage(err, 'Could not save the address.'));
+      const msg = errorMessage(err, 'Could not save the address.');
+      setError(msg);
+      toast(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -87,9 +105,12 @@ export default function CheckoutPage() {
       });
       const checkout = await api.payCheckout(result.checkout.id, paymentMethod);
       setPlaced(checkout);
+      toast('Order placed successfully!', 'success');
       await refresh().catch(() => undefined);
     } catch (err) {
-      setError(errorMessage(err, 'The payment could not be completed.'));
+      const msg = errorMessage(err, 'The payment could not be completed.');
+      setError(msg);
+      toast(msg, 'error');
     } finally {
       setPlacing(false);
     }
@@ -99,8 +120,11 @@ export default function CheckoutPage() {
     return (
       <div className="shop-container">
         <div className="shop-empty">
+          <div className="shop-empty-icon">
+            <IconLock size={26} />
+          </div>
           <h2>Sign in to checkout</h2>
-          <p>Your cart is saved to your account.</p>
+          <p>Your cart is securely synced to your Jeah Worship account.</p>
           <Link href="/login?redirect=/checkout" className="shop-btn">
             Sign in
           </Link>
@@ -113,11 +137,13 @@ export default function CheckoutPage() {
     return (
       <div className="shop-container">
         <div className="shop-empty">
-          <span className="shop-success-mark">✓</span>
-          <h2>Order confirmed</h2>
+          <span className="shop-success-mark">
+            <IconCheck size={36} />
+          </span>
+          <h2>Order confirmed!</h2>
           <p>
-            Thank you{user?.name ? `, ${user.name}` : ''}. Your order was split per seller and is now
-            with them for fulfilment.
+            Thank you{user?.name ? `, ${user.name}` : ''}. Your order was routed per seller and is
+            now being prepared for fulfilment.
           </p>
 
           <div className="shop-placed-orders">
@@ -126,14 +152,15 @@ export default function CheckoutPage() {
                 <span className="muted">Order</span>
                 <strong>{order.order_number}</strong>
                 <span>{order.seller?.name || 'Seller'}</span>
-                <span>{formatMoney(order.total_amount)}</span>
+                <strong>{formatMoney(order.total_amount)}</strong>
               </div>
             ))}
           </div>
 
           <div className="shop-detail-actions" style={{ justifyContent: 'center' }}>
             <Link href="/orders" className="shop-btn">
-              View my orders
+              <span>Track my orders</span>
+              <IconArrowRight size={16} />
             </Link>
             <Link href="/marketplace" className="shop-btn shop-btn-outline">
               Continue shopping
@@ -148,8 +175,11 @@ export default function CheckoutPage() {
     return (
       <div className="shop-container">
         <div className="shop-empty">
+          <div className="shop-empty-icon">
+            <IconShoppingBag size={28} />
+          </div>
           <h2>Your cart is empty</h2>
-          <p>Add a product before checking out.</p>
+          <p>Add a product before proceeding to checkout.</p>
           <Link href="/marketplace" className="shop-btn">
             Start shopping
           </Link>
@@ -162,8 +192,26 @@ export default function CheckoutPage() {
     <div className="shop-container">
       <div className="shop-page-head">
         <div>
-          <h1>Checkout</h1>
-          <p>Deliver to your address and pay securely.</p>
+          <h1>Secure checkout</h1>
+          <p>Confirm your delivery address and preferred payment method.</p>
+        </div>
+      </div>
+
+      {/* Visual Step Indicator */}
+      <div className="shop-steps" aria-label="Checkout progress">
+        <div className={`shop-step ${addressId ? 'done' : 'active'}`}>
+          <span className="shop-step-num">
+            {addressId ? <IconCheck size={12} /> : '1'}
+          </span>
+          <span>Delivery Address</span>
+        </div>
+        <div className={`shop-step ${addressId ? 'active' : ''}`}>
+          <span className="shop-step-num">2</span>
+          <span>Payment Method</span>
+        </div>
+        <div className="shop-step">
+          <span className="shop-step-num">3</span>
+          <span>Order Confirmation</span>
         </div>
       </div>
 
@@ -172,7 +220,22 @@ export default function CheckoutPage() {
       <div className="shop-checkout-layout">
         <div>
           <section className="shop-panel">
-            <h2>Delivery address</h2>
+            <div className="shop-panel-head">
+              <h2>
+                <IconMapPin size={18} />
+                Delivery address
+              </h2>
+              {!showForm && addresses.length > 0 && (
+                <button
+                  type="button"
+                  className="shop-btn shop-btn-ghost shop-btn-sm"
+                  onClick={() => setShowForm(true)}
+                >
+                  <IconPlus size={14} />
+                  <span>New address</span>
+                </button>
+              )}
+            </div>
 
             {loading ? (
               <div className="shop-skeleton" style={{ height: 120 }} />
@@ -189,7 +252,10 @@ export default function CheckoutPage() {
                       checked={addressId === address.id}
                       onChange={() => setAddressId(address.id)}
                     />
-                    <span>
+                    <span className="shop-address-icon">
+                      <IconMapPin size={17} />
+                    </span>
+                    <span className="shop-address-copy">
                       <strong>
                         {address.recipient_name}
                         {address.label ? ` · ${address.label}` : ''}
@@ -206,27 +272,55 @@ export default function CheckoutPage() {
                   </label>
                 ))}
 
-                {!showForm && (
-                  <button
-                    type="button"
-                    className="shop-btn shop-btn-ghost"
-                    onClick={() => setShowForm(true)}
-                  >
-                    + Add a new address
-                  </button>
-                )}
-
                 {showForm && (
                   <form className="shop-form" onSubmit={saveAddress}>
                     <div className="shop-form-grid">
-                      <Field label="Full name" value={form.recipient_name} onChange={(value) => setForm({ ...form, recipient_name: value })} required />
-                      <Field label="Phone" value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} required />
-                      <Field label="Street / house" value={form.line1} onChange={(value) => setForm({ ...form, line1: value })} required />
-                      <Field label="Area / landmark" value={form.area} onChange={(value) => setForm({ ...form, area: value })} />
-                      <Field label="City" value={form.city} onChange={(value) => setForm({ ...form, city: value })} required />
-                      <Field label="State" value={form.state} onChange={(value) => setForm({ ...form, state: value })} required />
-                      <Field label="Pincode" value={form.pincode} onChange={(value) => setForm({ ...form, pincode: value })} required />
-                      <Field label="Label" value={form.label} onChange={(value) => setForm({ ...form, label: value })} />
+                      <Field
+                        label="Full name"
+                        value={form.recipient_name}
+                        onChange={(value) => setForm({ ...form, recipient_name: value })}
+                        required
+                      />
+                      <Field
+                        label="Phone"
+                        value={form.phone}
+                        onChange={(value) => setForm({ ...form, phone: value })}
+                        required
+                      />
+                      <Field
+                        label="Street / house"
+                        value={form.line1}
+                        onChange={(value) => setForm({ ...form, line1: value })}
+                        required
+                      />
+                      <Field
+                        label="Area / landmark"
+                        value={form.area}
+                        onChange={(value) => setForm({ ...form, area: value })}
+                      />
+                      <Field
+                        label="City"
+                        value={form.city}
+                        onChange={(value) => setForm({ ...form, city: value })}
+                        required
+                      />
+                      <Field
+                        label="State"
+                        value={form.state}
+                        onChange={(value) => setForm({ ...form, state: value })}
+                        required
+                      />
+                      <Field
+                        label="Pincode"
+                        value={form.pincode}
+                        onChange={(value) => setForm({ ...form, pincode: value })}
+                        required
+                      />
+                      <Field
+                        label="Label"
+                        value={form.label}
+                        onChange={(value) => setForm({ ...form, label: value })}
+                      />
                     </div>
 
                     <div className="shop-detail-actions">
@@ -250,11 +344,29 @@ export default function CheckoutPage() {
           </section>
 
           <section className="shop-panel">
-            <h2>Payment method</h2>
+            <h2>
+              <IconCreditCard size={18} />
+              Payment method
+            </h2>
             {[
-              { value: 'upi', label: 'UPI (GPay / PhonePe)', hint: 'Pay using any UPI app' },
-              { value: 'card', label: 'Credit / debit card', hint: 'Visa, Mastercard, RuPay' },
-              { value: 'cod', label: 'Cash on delivery', hint: 'Pay when the order arrives' },
+              {
+                value: 'upi',
+                label: 'UPI (GPay / PhonePe / Paytm)',
+                hint: 'Instant payment via any UPI app',
+                icon: <IconSmartphone size={18} />,
+              },
+              {
+                value: 'card',
+                label: 'Credit or Debit Card',
+                hint: 'Visa, Mastercard, RuPay supported',
+                icon: <IconCreditCard size={18} />,
+              },
+              {
+                value: 'cod',
+                label: 'Cash on Delivery',
+                hint: 'Pay in cash when your order arrives',
+                icon: <IconBanknote size={18} />,
+              },
             ].map((option) => (
               <label
                 key={option.value}
@@ -266,20 +378,21 @@ export default function CheckoutPage() {
                   checked={paymentMethod === option.value}
                   onChange={() => setPaymentMethod(option.value)}
                 />
-                <span>
+                <span className="shop-address-icon">{option.icon}</span>
+                <span className="shop-address-copy">
                   <strong>{option.label}</strong>
                   <span className="muted">{option.hint}</span>
                 </span>
               </label>
             ))}
 
-            <label className="shop-field">
+            <label className="shop-field" style={{ marginTop: 14 }}>
               Order note (optional)
               <textarea
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
                 rows={3}
-                placeholder="Delivery instructions…"
+                placeholder="Any delivery instructions or church gate notes…"
               />
             </label>
           </section>
@@ -334,8 +447,14 @@ export default function CheckoutPage() {
             disabled={placing || !addressId || items.length === 0}
             onClick={placeOrder}
           >
-            {placing ? 'Processing…' : `Pay ${formatMoney(totals.total)}`}
+            <IconLock size={15} />
+            <span>{placing ? 'Processing…' : `Pay ${formatMoney(totals.total)}`}</span>
           </button>
+
+          <div className="shop-summary-trust">
+            <IconShield size={14} />
+            <span>Encrypted checkout & buyer protection</span>
+          </div>
         </aside>
       </div>
     </div>
