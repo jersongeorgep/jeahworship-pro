@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Api\v1\Marketplace;
+namespace App\Http\Controllers\API\v1\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Services\Marketplace\CartService;

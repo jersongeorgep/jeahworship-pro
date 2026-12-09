@@ -122,12 +122,12 @@ class MemberController extends Controller
             'consents' => $this->consents->summary($member),
             'audit_logs' => $this->auditTrail($member),
             'data_requests' => $this->requestsFor($member),
-            'devices' => $member->devices()->get(['id', 'platform', 'device_name', 'is_active', 'last_seen_at', 'created_at'])->map(fn ($device) => [
+            'devices' => $member->devices()->get(['id', 'device_type', 'device_id', 'is_active', 'last_used_at', 'created_at'])->map(fn ($device) => [
                 'id' => $device->id,
-                'platform' => $device->platform,
-                'device_name' => $device->device_name,
+                'platform' => $device->device_type ?? 'unknown',
+                'device_name' => $device->device_id ?? ucfirst((string) ($device->device_type ?? 'Device')),
                 'is_active' => (bool) $device->is_active,
-                'last_seen_at' => $device->last_seen_at?->toIso8601String(),
+                'last_seen_at' => $device->last_used_at?->toIso8601String(),
                 'created_at' => $device->created_at?->toIso8601String(),
             ])->all(),
             'pending_verifications' => $member->pendingVerifications(),

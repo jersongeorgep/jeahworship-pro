@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Api\v1;
+namespace App\Http\Controllers\API\v1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -82,21 +82,64 @@ class AuthController extends Controller
     }
 
     /**
-     * POST /api/v1/auth/login
+     * POST /api/v1/auth/login (validates mobile when mode=mobile, email when mode=email)
      */
     public function login(Request $request)
     {
-        $request->validate([
-            'email' => 'required|email',
-            'password' => 'required',
-        ]);
+        $mode = strtolower((string) $request->input('mode', ''));
+        $rawIdentifier = trim((string) (
+            $request->input('login')
+            ?? ($mode === 'mobile' ? $request->input('mobile') : $request->input('email'))
+            ?? $request->input('email')
+            ?? $request->input('mobile')
+            ?? ''
+        ));
 
-        $user = User::where('email', $request->email)->first();
+        if ($mode === '') {
+            $mode = str_contains($rawIdentifier, '@') ? 'email' : 'mobile';
+        }
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
+        if ($mode === 'mobile') {
+            $request->validate([
+                'password' => 'required|string',
             ]);
+
+            $digits = preg_replace('/\D+/', '', $rawIdentifier) ?? '';
+            if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+                $digits = substr($digits, 2);
+            }
+
+            if (! preg_match('/^\d{10}$/', $digits)) {
+                throw ValidationException::withMessages([
+                    'mobile' => ['Please enter a valid 10-digit mobile number.'],
+                ]);
+            }
+
+            $user = User::where('mobile', $digits)
+                ->orWhere('mobile', '+91'.$digits)
+                ->orWhere('mobile', '91'.$digits)
+                ->orWhere('mobile', $rawIdentifier)
+                ->first();
+
+            if (! $user || ! Hash::check($request->password, $user->password)) {
+                throw ValidationException::withMessages([
+                    'mobile' => ['Invalid mobile number or password.'],
+                ]);
+            }
+        } else {
+            $request->merge(['email' => $rawIdentifier]);
+            $request->validate([
+                'email' => 'required|email',
+                'password' => 'required|string',
+            ]);
+
+            $user = User::where('email', $rawIdentifier)->first();
+
+            if (! $user || ! Hash::check($request->password, $user->password)) {
+                throw ValidationException::withMessages([
+                    'email' => ['Invalid email address or password.'],
+                ]);
+            }
         }
 
         // App members may only sign in once both contact points are verified
